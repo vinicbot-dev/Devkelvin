@@ -5567,26 +5567,78 @@ case "ringtone": {
     
 }
 break
-case "playdoc": {
-if (!text) return reply('*Please provide a song name!*');
+case 'song':  
+case 'ytmp3': {
+    if (!text) return reply('*Please provide a song name or YouTube URL!*');
+
+    await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
     try {
-      const search = await yts(text);
-      if (!search || search.all.length === 0) return reply('*The song you are looking for was not found.*');
+        const audioResult = await fetchMp3DownloadUrl(text);
 
-      const video = search.all[0];
-      const audioResult = await fetchMp3DownloadUrl(video.url);
+        if (!audioResult?.url) {
+            throw new Error('No audio URL returned');
+        }
 
-      await conn.sendMessage(m.chat, {
-        document: audioResult.buffer,
-        mimetype: 'audio/mpeg',
-        fileName: `${video.title}.mp3`
-      }, { quoted: m });
+        // Best-effort title lookup for the filename
+        let title = 'audio';
+        try {
+            const search = await yts(text);
+            if (search?.videos?.length) title = search.videos[0].title;
+        } catch (_) {}
+
+        await conn.sendMessage(m.chat, {
+            audio: { url: audioResult.url },
+            mimetype: 'audio/mpeg',
+            fileName: `${title.replace(/[^\w\s]/gi, '')}.mp3`,
+            ptt: false
+        }, { quoted: m });
+
+        await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 
     } catch (error) {
-      console.error('playdoc command failed:', error);
-      reply(mess.error);
+        console.error('song command failed:', error);
+        await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+        reply(`Error: ${error.message}`);
     }
+    break;
+}
+case 'playdoc':
+case 'songdoc':
+case 'musicdoc': {
+    if (!text) return reply('*Please provide a song name!*');
+
+    await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
+
+    try {
+        const audioResult = await fetchMp3DownloadUrl(text);
+
+        if (!audioResult?.url) {
+            throw new Error('No audio URL returned');
+        }
+
+        // Best-effort title lookup for the filename
+        let title = 'audio';
+        try {
+            const search = await yts(text);
+            if (search?.videos?.length) title = search.videos[0].title;
+        } catch (_) {}
+
+        await conn.sendMessage(m.chat, {
+            document: { url: audioResult.url },
+            mimetype: 'audio/mpeg',
+            fileName: `${title.replace(/[^\w\s]/gi, '')}.mp3`,
+            caption: `📄 *${title}*\n\n> ${global.wm || global.botname || 'Bot'}`
+        }, { quoted: m });
+
+        await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+
+    } catch (error) {
+        console.error('playdoc command failed:', error);
+        await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+        reply(`Error: ${error.message}`);
+    }
+    
 }
 break;
 case "play": {
@@ -9137,29 +9189,6 @@ case 'ytplay':
 case 'ytaudio': {
     await ytplayCommand(conn, m.chat, text, m);
    
-}
-break
-case 'ytmp3':
-case 'song': {
-      if (!text) return reply('*Please provide a song name or URL!*');
-
-    try {
-      const search = await yts(text);
-      if (!search || search.all.length === 0) return reply('*The song you are looking for was not found.*');
-
-      const video = search.all[0];
-      const audioResult = await fetchMp3DownloadUrl(video.url);
-
-      await conn.sendMessage(m.chat, {
-        audio: audioResult.buffer,
-        mimetype: 'audio/mpeg',
-        fileName: `${video.title}.mp3`
-      }, { quoted: m });
-
-    } catch (error) {
-      console.error('play command failed:', error);
-      reply(`Error: ${error.message}`);
-    }
 }
 break
 case "imdb":
