@@ -5819,7 +5819,7 @@ case 'video2': {
 }
 break
 case "video": {
-    if (!text) return reply('🎥 *Video Downloader*\n\nPlease provide a song name or YouTube URL!\n\n📝 *Example:* `.video despacito`');
+    if (!text) return reply('🎥 *Video Downloader*\n\nPlease provide a song name or YouTube URL!\n\n📝 *Example:* `.video Kunsi by Vyroota`');
 
     try {
         let videoUrl = text;
@@ -5867,13 +5867,10 @@ case "video": {
             }, { quoted: m });
         }
 
-        // Download + verify it's real playable video
-        const media = await downloadVerifiedMedia(videoData.url, 'video');
-
-        // Send the verified buffer
+        // ✅ Send the video directly via URL (No buffer, no crashes)
         await conn.sendMessage(m.chat, {
-            video: media.buffer,
-            mimetype: media.mime || 'video/mp4',
+            video: { url: videoData.url },
+            mimetype: 'video/mp4',
             fileName: `${finalTitle.replace(/[^\w\s]/gi, '')}.mp4`,
             caption: `✅ *Video ready!*\n\n🎬 *${finalTitle}*\n\n🎉 *Enjoy watching!*`
         }, { quoted: m });
