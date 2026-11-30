@@ -5571,7 +5571,7 @@ case 'song':
 case 'ytmp3': {
     if (!text) return reply('*Please provide a song name or YouTube URL!*');
 
-    await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
+    await conn.sendMessage(m.chat, { react: { text: '🎵', key: m.key } });
 
     try {
         const audioResult = await fetchMp3DownloadUrl(text);
@@ -5608,7 +5608,7 @@ case 'songdoc':
 case 'musicdoc': {
     if (!text) return reply('*Please provide a song name!*');
 
-    await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
+    await conn.sendMessage(m.chat, { react: { text: '🎵', key: m.key } });
 
     try {
         const audioResult = await fetchMp3DownloadUrl(text);
@@ -5647,59 +5647,86 @@ case "play": {
 }
 case 'song2': {
     const query = args.join(" ").trim();
-        if (!query) return reply(`📌 *Example: ${prefix}song2 Sekkle down by bunnie Gunter*`);
+    if (!query) return reply(`📌 *Example: ${prefix}song2 Kunsi by Vyroota*`);
 
-        await conn.sendMessage(m.chat, { react: { text: "⏳", key: m.key } });
+    await conn.sendMessage(m.chat, { react: { text: "🎵", key: m.key } });
 
-        try {
-            // NexRay ytplay: takes a search query or URL, returns full metadata + mp3 link
-            const apiUrl = `https://api.nexray.eu.cc/downloader/ytplay?q=${encodeURIComponent(query)}`;
-            const { data } = await axios.get(apiUrl, {
-                timeout: 60000,
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-                }
-            });
-
-            // Validate response shape: { status: true, result: { title, download_url, ... } }
-            if (!data?.status || !data?.result?.download_url) {
+    try {
+        let videoUrl = query;
+        
+        // If it's a search query (not a link), find the YouTube URL first
+        if (!/youtu\.?be/.test(query)) {
+            const { videos } = await yts(query);
+            if (!videos || videos.length === 0) {
                 await conn.sendMessage(m.chat, { react: { text: "❌", key: m.key } });
-                return reply(`❌ No results found for "${query}".`);
+                return reply(`❌ No results found for "${query}"`);
             }
-
-            const r = data.result;
-            const audioUrl = r.download_url;
-            const title = r.title || 'YouTube Audio';
-            const thumbnail = r.thumbnail || null;
-            const safeName = title.replace(/[^\w\s]/gi, '').trim() || 'audio';
-
-            // Send thumbnail preview with song details
-            if (thumbnail) {
-                await conn.sendMessage(m.chat, {
-                    image: { url: thumbnail },
-                    caption: `🎵 *${title}*\n\n` +
-                             `⏱ *Duration:* ${r.duration || 'Unknown'}\n` +
-                             `👁 *Views:* ${r.views || 'Unknown'}\n` +
-                             `📺 *Channel:* ${r.channel || 'Unknown'}\n\n` +
-                             `⌛ *Sending audio...*`
-                }, { quoted: m });
-            }
-
-            // Send the audio file
-            await conn.sendMessage(m.chat, {
-                audio: { url: audioUrl },
-                mimetype: 'audio/mpeg',
-                fileName: `${safeName}.mp3`,
-                ptt: false
-            }, { quoted: m });
-
-            await conn.sendMessage(m.chat, { react: { text: "✅", key: m.key } });
-
-        } catch (error) {
-            console.error('Song2 error:', error.message);
-            await conn.sendMessage(m.chat, { react: { text: "❌", key: m.key } });
-            reply(`❌ Error: ${error.message}`);
+            videoUrl = videos[0].url;
         }
+
+        // 1. Fetch from Drex API
+        const apiUrl = `https://api.drextrash.online/downloader/ytmp3?url=${encodeURIComponent(videoUrl)}`;
+        const { data } = await axios.get(apiUrl, {
+            timeout: 60000,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+            }
+        });
+
+        // Validate response shape
+        if (!data?.status || !data?.result?.downloadUrl) {
+            await conn.sendMessage(m.chat, { react: { text: "❌", key: m.key } });
+            return reply(`❌ Failed to fetch audio from Drex API.`);
+        }
+
+        const r = data.result;
+        const audioUrl = r.downloadUrl;
+        const title = r.title || 'YouTube Audio';
+        const thumbnail = r.thumbnail || null;
+        const safeName = title.replace(/[^\w\s]/gi, '').trim() || 'audio';
+
+        // 2. Send thumbnail preview
+        if (thumbnail) {
+            await conn.sendMessage(m.chat, {
+                image: { url: thumbnail },
+                caption: `🎵 *${title}*\n\n` +
+                         `⏱ *Duration:* ${r.durationLabel || 'Unknown'}\n` +
+                         `📺 *Channel:* ${r.channel || 'Unknown'}\n\n` +
+                         `⌛ *Downloading audio...*`
+            }, { quoted: m });
+        }
+
+        // 3. Download the audio manually to bypass host blocks
+        console.log('Downloading audio buffer from Drex...');
+        const response = await axios.get(audioUrl, {
+            responseType: 'arraybuffer',
+            timeout: 60000,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+            }
+        });
+
+        const audioBuffer = Buffer.from(response.data);
+
+        if (audioBuffer.length < 10000) {
+            throw new Error("Downloaded file is too small, possibly blocked by the host.");
+        }
+
+        // 4. Send the local buffer
+        await conn.sendMessage(m.chat, {
+            audio: audioBuffer,
+            mimetype: 'audio/mpeg',
+            fileName: `${safeName}.mp3`,
+            ptt: false
+        }, { quoted: m });
+
+        await conn.sendMessage(m.chat, { react: { text: "✅", key: m.key } });
+
+    } catch (error) {
+        console.error('Song2 error:', error.message);
+        await conn.sendMessage(m.chat, { react: { text: "❌", key: m.key } });
+        reply(`❌ Error: ${error.message}`);
+    }
 }
 break 
 case "spotify": {
@@ -5754,68 +5781,96 @@ case "spotify": {
     
 }
 break
-case 'ytmp4': {
-if (!text) return reply('.ytmp4 <YouTube URL>');
-        
-        try {
-            await reply('⏳ Downloading video...');
-            
-            const apiUrl = `${global.api}/download/mp4?url=${encodeURIComponent(text)}`;
-            const res = await axios.get(apiUrl);
-            const data = res.data;
-            
-            if (data.status && data.result) {
-                await conn.sendMessage(m.chat, {
-                    video: { url: data.result },
-                    caption: `📹 *YouTube Video*\n\n${global.wm || ''}`
-                }, { quoted: m });
-            } else {
-                reply('Failed to download video');
-            }
-            
-        } catch (error) {
-            console.error('ytmp4 error:', error);
-            reply('Error: ' + error.message);
-        }
-}
-break
+case 'ytmp4':
 case 'video2': {
-    if (!text) return reply(`Example: ${prefix}${command} Born to win by fikfamaic`);
+    if (!text) return reply('🎥 *Video Downloader*\n\nPlease provide a song name or YouTube URL!\n\n📝 *Example:* `.video Kunsi by Vyroota`');
+
+    await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
     try {
-        await reply(`🔍 Searching for "${text}"...`);
+        let videoUrl = text;
+        let videoTitle = "";
+        let videoThumbnail = "";
 
-        const { videos } = await yts(text);
-        if (!videos || videos.length === 0) {
-            return reply(`❌ No results found for "${text}"`);
+        // If it's a search query (not a link), find the YouTube URL first
+        if (!/youtu\.?be/.test(text)) {
+            const search = await yts(text);
+            if (!search || search.all.length === 0) {
+                await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+                return reply('❌ *No videos found for your query.*\n\nTry different keywords.');
+            }
+            const video = search.all[0];
+            videoUrl = video.url;
+            videoTitle = video.title;
+            videoThumbnail = video.thumbnail;
         }
 
-        const video = videos[0];
-        const videoUrl = video.url;
-
-        await conn.sendMessage(m.chat, {
-            react: { text: '⏳', key: m.key }
+        // 1. Fetch from Drex ytmp4 API
+        const apiUrl = `https://api.drextrash.online/downloader/ytmp4?url=${encodeURIComponent(videoUrl)}`;
+        const { data } = await axios.get(apiUrl, {
+            timeout: 60000,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+            }
         });
 
-        await reply(`📥 Downloading: ${video.title}`);
+        // Validate response shape
+        if (!data?.status || !data?.result?.downloadUrl) {
+            await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+            return reply('❌ Failed to fetch video from Drex API.');
+        }
 
-        const result = await fetchVideo(videoUrl);
+        const r = data.result;
+        const videoDownloadUrl = r.downloadUrl;
+        const finalTitle = r.title || videoTitle || 'YouTube Video';
+        const safeName = finalTitle.replace(/[^\w\s]/gi, '').trim() || 'video';
+        const qualityText = r.quality ? `\n🎬 *Quality:* ${r.quality}` : '';
+        const sizeText = r.size_label ? `\n📦 *Size:* ${r.size_label}` : '';
 
+        // 2. Send thumbnail preview
+        if (r.thumbnail || videoThumbnail) {
+            await conn.sendMessage(m.chat, {
+                image: { url: r.thumbnail || videoThumbnail },
+                caption: `🎬 *${finalTitle}*${qualityText}${sizeText}\n\n📥 *Downloading video, please wait...*`
+            }, { quoted: m });
+        } else {
+            await conn.sendMessage(m.chat, {
+                text: `🎬 *${finalTitle}*${qualityText}${sizeText}\n\n📥 *Downloading video, please wait...*`
+            }, { quoted: m });
+        }
+
+        // 3. Download the video manually to bypass host blocks
+        console.log('Downloading video buffer from Drex...');
+        const response = await axios.get(videoDownloadUrl, {
+            responseType: 'arraybuffer',
+            timeout: 180000, // 3 minutes timeout for larger videos
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+            }
+        });
+
+        const videoBuffer = Buffer.from(response.data);
+
+        if (videoBuffer.length < 50000) {
+            throw new Error("Downloaded file is too small, possibly blocked by the host.");
+        }
+
+        // 4. Send the local buffer
         await conn.sendMessage(m.chat, {
-            video: { url: result.download },
+            video: videoBuffer,
             mimetype: 'video/mp4',
-            fileName: `${result.title.replace(/[^\w\s]/gi, '')}.mp4`,
-            caption: `🎬 *${result.title}*\n\n> ${global.wm}`
+            fileName: `${safeName}.mp4`,
+            caption: `✅ *Video ready!*\n\n🎬 *${finalTitle}*${qualityText}\n\n🎉 *Enjoy watching!*`
         }, { quoted: m });
 
-        await conn.sendMessage(m.chat, {
-            react: { text: '✅', key: m.key }
-        });
+        await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 
     } catch (error) {
-        console.error('Video error:', error);
+        console.error('Video command failed:', error.message);
+        await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
         reply(`❌ Error: ${error.message}`);
     }
+    
 }
 break
 case "video": {
