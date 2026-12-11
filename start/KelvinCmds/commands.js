@@ -51,37 +51,50 @@ async function playCommand(conn, chatId, message, args) {
         // Loading reaction
         await conn.sendMessage(chatId, { react: { text: '⏳', key: message.key } });
 
-        // === NexRay ytmp3 API ===
-        console.log('🔄 Fetching audio from NexRay API...');
-        const apiUrl = `https://api.nexray.eu.cc/downloader/ytmp3?url=${encodeURIComponent(videoUrl)}`;
+        // === Keith Audio API (global.api) ===
+        console.log('🔄 Fetching audio from Keith API...');
+        const apiUrl = `${global.api}/download/audio?url=${encodeURIComponent(videoUrl)}`;
         const response = await axios.get(apiUrl, {
+            timeout: 60000
+        });
+        const data = response.data;
+
+        // Response shape: { status: true, creator: "Keithkeizzah", result: "<mp3 url>" }
+        if (!data?.status || !data?.result || typeof data.result !== 'string') {
+            throw new Error('No audio URL found from Keith API');
+        }
+
+        const audioUrl = data.result;
+        const finalTitle = title;
+        const finalThumbnail = thumbnail;
+
+        console.log('✅ Keith API successful!');
+
+        // === 1. Send thumbnail + caption first ===
+        await conn.sendMessage(chatId, {
+            image: { url: finalThumbnail },
+            caption: `🎵 *${finalTitle}*\n\n⌛ Downloading audio...`
+        }, { quoted: message });
+
+        // === 2. Download buffer to bypass host blocks ===
+        console.log('Downloading audio buffer from Keith...');
+        const audioResponse = await axios.get(audioUrl, {
+            responseType: 'arraybuffer',
             timeout: 60000,
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
             }
         });
-        const data = response.data;
 
-        // Response shape: { status: true, result: { title, duration, filesize, url } }
-        if (!data?.status || !data?.result?.url) {
-            throw new Error('No audio URL found from NexRay');
+        const audioBuffer = Buffer.from(audioResponse.data);
+
+        if (audioBuffer.length < 10000) {
+            throw new Error("Downloaded file is too small, possibly blocked by the host.");
         }
 
-        const audioUrl = data.result.url;
-        const finalTitle = data.result.title || title;
-        const finalThumbnail = thumbnail;
-
-        console.log('✅ NexRay API successful!');
-
-        // === 1. Send thumbnail + caption first ===
+        // === 3. Send plain audio, tagged with the command message ===
         await conn.sendMessage(chatId, {
-            image: { url: finalThumbnail },
-            caption: `🎵 *${finalTitle}*\n\n⌛ Sending audio...`
-        }, { quoted: message });
-
-        // === 2. Send plain audio, tagged with the command message ===
-        await conn.sendMessage(chatId, {
-            audio: { url: audioUrl },
+            audio: audioBuffer,
             mimetype: 'audio/mpeg',
             fileName: `${finalTitle.replace(/[<>:"/\\|?*]/g, '_')}.mp3`,
             ptt: false
