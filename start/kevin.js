@@ -5567,11 +5567,12 @@ case "ringtone": {
     
 }
 break
-case 'song':  
+case 'song':
+case 'music':
 case 'ytmp3': {
     if (!text) return reply('*Please provide a song name or YouTube URL!*');
 
-    await conn.sendMessage(m.chat, { react: { text: '🎵', key: m.key } });
+    await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
     try {
         const audioResult = await fetchMp3DownloadUrl(text);
@@ -5587,10 +5588,29 @@ case 'ytmp3': {
             if (search?.videos?.length) title = search.videos[0].title;
         } catch (_) {}
 
+        const safeName = title.replace(/[^\w\s]/gi, '').trim() || 'audio';
+
+        // Download the audio manually to bypass host blocks (like ytdownloader.tech)
+        console.log('Downloading audio buffer...');
+        const response = await axios.get(audioResult.url, {
+            responseType: 'arraybuffer',
+            timeout: 60000,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+            }
+        });
+
+        const audioBuffer = Buffer.from(response.data);
+
+        if (audioBuffer.length < 10000) {
+            throw new Error("Downloaded file is too small, possibly blocked by the host.");
+        }
+
+        // Send the local buffer
         await conn.sendMessage(m.chat, {
-            audio: { url: audioResult.url },
+            audio: audioBuffer,
             mimetype: 'audio/mpeg',
-            fileName: `${title.replace(/[^\w\s]/gi, '')}.mp3`,
+            fileName: `${safeName}.mp3`,
             ptt: false
         }, { quoted: m });
 
