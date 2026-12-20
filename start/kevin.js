@@ -5570,39 +5570,40 @@ break
 case 'song':  
 case 'ytmp3': {
     if (!text) return reply('*Please provide a song name or YouTube URL!*');
+        await conn.sendMessage(m.chat, { react: { text: '🎵', key: m.key } });
 
-    await conn.sendMessage(m.chat, { react: { text: '🎵', key: m.key } });
-
-    try {
-        const audioResult = await fetchMp3DownloadUrl(text);
-
-        if (!audioResult?.url) {
-            throw new Error('No audio URL returned');
-        }
-
-        // Best-effort title lookup for the filename
-        let title = 'audio';
         try {
-            const search = await yts(text);
-            if (search?.videos?.length) title = search.videos[0].title;
-        } catch (_) {}
+            let videoUrl = text;
+            let title = 'audio';
 
-        await conn.sendMessage(m.chat, {
-            audio: { url: audioResult.url },
-            mimetype: 'audio/mpeg',
-            fileName: `${title.replace(/[^\w\s]/gi, '')}.mp3`,
-            ptt: false
-        }, { quoted: m });
+            // Turn a song name into a real YouTube URL first
+            if (!/youtube\.com|youtu\.be/i.test(text)) {
+                const search = await yts(text);
+                const v = search?.videos?.[0];
+                if (!v) throw new Error('No results found for that song');
+                videoUrl = v.url;
+                title = v.title;
+            }
 
-        await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+            const audioResult = await fetchMp3DownloadUrl(videoUrl);
+if (!audioResult?.url) throw new Error('No audio URL returned');
+title = audioResult.title || title;
 
-    } catch (error) {
-        console.error('song command failed:', error);
-        await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
-        reply(`Error: ${error.message}`);
-    }
-    break;
+            await conn.sendMessage(m.chat, {
+                audio: { url: audioResult.url },
+                mimetype: 'audio/mpeg',
+                fileName: `${title.replace(/[^\w\s]/gi, '')}.mp3`,
+                ptt: false
+            }, { quoted: m });
+
+            await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+        } catch (error) {
+            console.error('song command failed:', error);
+            await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+            reply(`Error: ${error.message}`);
+        }
 }
+break
 case 'playdoc':
 case 'songdoc':
 case 'musicdoc': {
@@ -5923,12 +5924,13 @@ case "video": {
         }
 
         // ✅ Send the video directly via URL (No buffer, no crashes)
-        await conn.sendMessage(m.chat, {
-            video: { url: videoData.url },
-            mimetype: 'video/mp4',
-            fileName: `${finalTitle.replace(/[^\w\s]/gi, '')}.mp4`,
-            caption: `✅ *Video ready!*\n\n🎬 *${finalTitle}*\n\n🎉 *Enjoy watching!*`
-        }, { quoted: m });
+         const tooBig = videoData.size && videoData.size > 40 * 1024 * 1024;
+const fileName = `${finalTitle.replace(/[^\w\s]/gi, '')}.mp4`;
+
+await conn.sendMessage(m.chat, tooBig
+    ? { document: { url: videoData.url }, mimetype: 'video/mp4', fileName, caption: `🎬 *${finalTitle}*` }
+    : { video: { url: videoData.url }, mimetype: 'video/mp4', fileName, caption: `✅ *Video ready!*\n\n🎬 *${finalTitle}*` },
+  { quoted: m });
 
         // Success reaction
         await conn.sendMessage(m.chat, {
