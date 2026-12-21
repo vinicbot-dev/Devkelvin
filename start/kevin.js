@@ -5647,87 +5647,69 @@ case "play": {
     break;
 }
 case 'song2': {
-    const query = args.join(" ").trim();
-    if (!query) return reply(`📌 *Example: ${prefix}song2 Kunsi by Vyroota*`);
+   if (!text) return reply(`🎥 *Video Downloader*\n\nPlease provide a song name or YouTube URL!\n\n📝 *Example:* ${prefix}video2 Kunsi by Vyroota`);
 
-    await conn.sendMessage(m.chat, { react: { text: "🎵", key: m.key } });
+        await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
-    try {
-        let videoUrl = query;
-        
-        // If it's a search query (not a link), find the YouTube URL first
-        if (!/youtu\.?be/.test(query)) {
-            const { videos } = await yts(query);
-            if (!videos || videos.length === 0) {
-                await conn.sendMessage(m.chat, { react: { text: "❌", key: m.key } });
-                return reply(`❌ No results found for "${query}"`);
+        try {
+            let videoUrl = text;
+            let videoTitle = '';
+            let videoThumbnail = '';
+
+            // Turn a song name into a real YouTube URL first
+            if (!/youtube\.com|youtu\.be/i.test(text)) {
+                const search = await yts(text);
+                const video = search?.videos?.[0];
+                if (!video) {
+                    await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+                    return reply('❌ *No videos found for your query.*\n\nTry different keywords.');
+                }
+                videoUrl = video.url;
+                videoTitle = video.title;
+                videoThumbnail = video.thumbnail;
             }
-            videoUrl = videos[0].url;
-        }
 
-        // 1. Fetch from Drex API
-        const apiUrl = `https://api.drextrash.online/downloader/ytmp3?url=${encodeURIComponent(videoUrl)}`;
-        const { data } = await axios.get(apiUrl, {
-            timeout: 60000,
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+            if (!global.PriceApi || !global.PriceKey) {
+                throw new Error('PriceApi / PriceKey is not set in developer.js');
             }
-        });
 
-        // Validate response shape
-        if (!data?.status || !data?.result?.downloadUrl) {
-            await conn.sendMessage(m.chat, { react: { text: "❌", key: m.key } });
-            return reply(`❌ Failed to fetch audio from Drex API.`);
-        }
+            // PrinceTech mp4 API only
+            const { data } = await axios.get(`${String(global.PriceApi).replace(/\/+$/, '')}/downloader/mp4`, {
+                params: { apikey: global.PriceKey, url: videoUrl, quality: 720 },
+                timeout: 90000
+            });
 
-        const r = data.result;
-        const audioUrl = r.downloadUrl;
-        const title = r.title || 'YouTube Audio';
-        const thumbnail = r.thumbnail || null;
-        const safeName = title.replace(/[^\w\s]/gi, '').trim() || 'audio';
+            const r = data?.result;
+            if (!data?.success || !r?.download_url) {
+                throw new Error('PrinceTech API returned no video link');
+            }
 
-        // 2. Send thumbnail preview
-        if (thumbnail) {
+            const finalTitle = r.title || videoTitle || 'YouTube Video';
+            const safeName = finalTitle.replace(/[^\w\s]/gi, '').trim() || 'video';
+            const qualityText = r.quality ? `\n🎬 *Quality:* ${r.quality}` : '';
+            const thumb = r.thumbnail || videoThumbnail;
+
+            const info = `🎬 *${finalTitle}*${qualityText}\n\n📥 *Downloading video, please wait...*`;
+            if (thumb) {
+                await conn.sendMessage(m.chat, { image: { url: thumb }, caption: info }, { quoted: m });
+            } else {
+                await conn.sendMessage(m.chat, { text: info }, { quoted: m });
+            }
+
+            // Send the link directly (no buffer)
             await conn.sendMessage(m.chat, {
-                image: { url: thumbnail },
-                caption: `🎵 *${title}*\n\n` +
-                         `⏱ *Duration:* ${r.durationLabel || 'Unknown'}\n` +
-                         `📺 *Channel:* ${r.channel || 'Unknown'}\n\n` +
-                         `⌛ *Downloading audio...*`
+                video: { url: r.download_url },
+                mimetype: 'video/mp4',
+                fileName: `${safeName}.mp4`,
+                caption: `✅ *Video ready!*\n\n🎬 *${finalTitle}*${qualityText}\n\n🎉 *Enjoy watching!*`
             }, { quoted: m });
+
+            await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+        } catch (error) {
+            console.error('Video2 command failed:', error.message);
+            await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+            reply(`❌ Error: ${error.message}`);
         }
-
-        // 3. Download the audio manually to bypass host blocks
-        console.log('Downloading audio buffer from Drex...');
-        const response = await axios.get(audioUrl, {
-            responseType: 'arraybuffer',
-            timeout: 60000,
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-            }
-        });
-
-        const audioBuffer = Buffer.from(response.data);
-
-        if (audioBuffer.length < 10000) {
-            throw new Error("Downloaded file is too small, possibly blocked by the host.");
-        }
-
-        // 4. Send the local buffer
-        await conn.sendMessage(m.chat, {
-            audio: audioBuffer,
-            mimetype: 'audio/mpeg',
-            fileName: `${safeName}.mp3`,
-            ptt: false
-        }, { quoted: m });
-
-        await conn.sendMessage(m.chat, { react: { text: "✅", key: m.key } });
-
-    } catch (error) {
-        console.error('Song2 error:', error.message);
-        await conn.sendMessage(m.chat, { react: { text: "❌", key: m.key } });
-        reply(`❌ Error: ${error.message}`);
-    }
 }
 break 
 case "spotify": {
