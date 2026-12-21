@@ -82,6 +82,8 @@ global.wm = '©★⃝𝐉𝐄𝐗𝐏𝐋𝐎𝐈𝐓 is awesome 🔥';
 
 // === For only developer ============
 global.api = "https://keithhostdeploysite-a8kpl608-dc294965e2c7.herokuapp.com";
+global.PriceApi = 'https://api.princetechn.com';
+global.PriceKey = 'prince_cam';
 global.jex = "dc_live_Sx9CH0DETBzwltL79QrR2y8ZnLx3gHUp";
 global.KevinApi = "malvin-5S5GOmTdx1jzxqhZTMtsBa6IKTnG6wjdG7guy16p";
 global.wow = process.env.MALVIN_API || "https://api.malvintech.co.zw/api/";  
