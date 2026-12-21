@@ -5647,66 +5647,65 @@ case "play": {
     break;
 }
 case 'song2': {
-   if (!text) return reply(`🎥 *Video Downloader*\n\nPlease provide a song name or YouTube URL!\n\n📝 *Example:* ${prefix}video2 Kunsi by Vyroota`);
+const query = args.join(' ').trim();
+        if (!query) return reply(`*📌 Example: ${prefix}song2 Kunsi by Vyroota*`);
 
-        await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
+        await conn.sendMessage(m.chat, { react: { text: '🎵', key: m.key } });
 
         try {
-            let videoUrl = text;
-            let videoTitle = '';
-            let videoThumbnail = '';
+            let videoUrl = query;
+            let title = null;
+            let thumbnail = null;
 
             // Turn a song name into a real YouTube URL first
-            if (!/youtube\.com|youtu\.be/i.test(text)) {
-                const search = await yts(text);
-                const video = search?.videos?.[0];
-                if (!video) {
+            if (!/youtube\.com|youtu\.be/i.test(query)) {
+                const { videos } = await yts(query);
+                if (!videos?.length) {
                     await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
-                    return reply('❌ *No videos found for your query.*\n\nTry different keywords.');
+                    return reply(`❌ No results found for "${query}"`);
                 }
-                videoUrl = video.url;
-                videoTitle = video.title;
-                videoThumbnail = video.thumbnail;
+                videoUrl = videos[0].url;
+                title = videos[0].title;
+                thumbnail = videos[0].thumbnail;
             }
 
+            // PrinceTech ytmp3 API only
             if (!global.PriceApi || !global.PriceKey) {
-                throw new Error('PriceApi / PriceKey is not set in developer.js');
-            }
+    throw new Error('PriceApi / PriceKey is not set in developer.js');
+}
 
-            // PrinceTech mp4 API only
-            const { data } = await axios.get(`${String(global.PriceApi).replace(/\/+$/, '')}/downloader/mp4`, {
-                params: { apikey: global.PriceKey, url: videoUrl, quality: 720 },
-                timeout: 90000
-            });
+        const { data } = await axios.get(`${String(global.PriceApi).replace(/\/+$/, '')}/downloader/ytmp3`, {
+    params: { apikey: global.PriceKey, url: videoUrl },
+    timeout: 60000
+});
 
             const r = data?.result;
-            if (!data?.success || !r?.download_url) {
-                throw new Error('PrinceTech API returned no video link');
+            const audioUrl = r?.download_url || r?.downloadUrl;
+            if (!data?.success || !audioUrl) {
+                throw new Error('PrinceTech API returned no audio link');
             }
 
-            const finalTitle = r.title || videoTitle || 'YouTube Video';
-            const safeName = finalTitle.replace(/[^\w\s]/gi, '').trim() || 'video';
-            const qualityText = r.quality ? `\n🎬 *Quality:* ${r.quality}` : '';
-            const thumb = r.thumbnail || videoThumbnail;
+            title = title || r.title || 'YouTube Audio';
+            thumbnail = thumbnail || r.thumbnail || null;
+            const safeName = title.replace(/[^\w\s]/gi, '').trim() || 'audio';
 
-            const info = `🎬 *${finalTitle}*${qualityText}\n\n📥 *Downloading video, please wait...*`;
-            if (thumb) {
-                await conn.sendMessage(m.chat, { image: { url: thumb }, caption: info }, { quoted: m });
-            } else {
-                await conn.sendMessage(m.chat, { text: info }, { quoted: m });
+            if (thumbnail) {
+                await conn.sendMessage(m.chat, {
+                    image: { url: thumbnail },
+                    caption: `🎵 *${title}*\n\n🎧 *Quality:* ${r.quality || '128kbps'}\n\n⌛ *Downloading audio...*`
+                }, { quoted: m });
             }
 
-            // Send the link directly (no buffer)
             await conn.sendMessage(m.chat, {
-                video: { url: r.download_url },
-                mimetype: 'video/mp4',
-                fileName: `${safeName}.mp4`,
-                caption: `✅ *Video ready!*\n\n🎬 *${finalTitle}*${qualityText}\n\n🎉 *Enjoy watching!*`
+                audio: { url: audioUrl },
+                mimetype: 'audio/mpeg',
+                fileName: `${safeName}.mp3`,
+                ptt: false
             }, { quoted: m });
 
             await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
         } catch (error) {
-            console.error('Video2 command failed:', error.message);
+            console.error('song2 command failed:', error);
             await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
             reply(`❌ Error: ${error.message}`);
         }
