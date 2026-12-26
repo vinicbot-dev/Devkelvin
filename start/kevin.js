@@ -2844,41 +2844,33 @@ break
 case "alive": {
     const serverUptime = getServerUptime();
     
-    const imageUrls = [
-        "./start/lib/Media/Jexploit1.jpg",
-        "./start/lib/Media/Jexploit2.jpg"   
+    const videoUrls = [
+        'https://files.catbox.moe/wcicss.mp4',
+        'https://files.catbox.moe/ti22nx.mp4',
+        'https://files.catbox.moe/twhca6.mp4'
     ];
     
-    const audioUrls = [
-        'https://files.catbox.moe/4zztul.mp3',
-        'https://files.catbox.moe/4870wa.m4a',
-        'https://files.catbox.moe/m1u0zl.opus',
-        'https://files.catbox.moe/cg1edi.mp3'
-    ];
+    const randomVideoUrl = videoUrls[Math.floor(Math.random() * videoUrls.length)];
     
-    const randomImageUrl = imageUrls[Math.floor(Math.random() * imageUrls.length)];
-    const randomAudioUrl = audioUrls[Math.floor(Math.random() * audioUrls.length)];
-    
-    // Send image with caption
     await conn.sendMessage(
         m.chat, 
         { 
-            image: { url: randomImageUrl },
+            video: { url: randomVideoUrl },
+            mimetype: 'video/mp4',
+            fileName: 'Jexploit-Alive.mp4',
             caption: `*🌹Hi. I am 👑 ${global.botname}, a friendly WhatsApp bot from Uganda 🇺🇬, created by Kevin tech. Don't worry, I'm still Alive☺🚀*\n\n*⏰ Uptime: ${serverUptime}*`
         },
         { quoted: m }
     ).catch(err => {
-        console.error('Image failed:', err.message);
+        console.error('Video failed:', err.message);
         return conn.sendMessage(m.chat, {
             text: `*🌹Hi. I am 👑 Jexploit, a friendly WhatsApp bot from Uganda 🇺🇬, created by Kevin tech. Don't worry, I'm still Alive☺🚀*\n\n*⏰ Uptime:${serverUptime}*`
         }, { quoted: m });
     });
     
-    // Send audio as PTT
-    await sendPTT(conn, m.chat, randomAudioUrl, m);
-    
     break;
 }
+
 case 'botinfo': {
     const botInfo = `
 ╭─ ⌬ Bot Info
@@ -2890,41 +2882,31 @@ case 'botinfo': {
 │ • Runtime  : ${runtime(require('./lib/uptime').seconds())}
 ╰─────────────`;
 
-    const imageUrls = [
-        "./start/lib/Media/Jexploit1.jpg", 
-        "./start/lib/Media/Jexploit2.jpg"
+    const videoUrls = [
+        'https://files.catbox.moe/wcicss.mp4',
+        'https://files.catbox.moe/ti22nx.mp4',
+        'https://files.catbox.moe/twhca6.mp4'
     ];
     
-    const audioUrls = [
-        'https://files.catbox.moe/zhr5m2.mp3',
-        'https://files.catbox.moe/yny58w.mp3',
-        'https://files.catbox.moe/ckie6b.m4a',
-        'https://files.catbox.moe/m1u0zl.opus',
-        'https://files.catbox.moe/cg1edi.mp3'
-    ];
+    const randomVideoUrl = videoUrls[Math.floor(Math.random() * videoUrls.length)];
     
-    const randomImageUrl = imageUrls[Math.floor(Math.random() * imageUrls.length)];
-    const randomAudioUrl = audioUrls[Math.floor(Math.random() * audioUrls.length)];
-    
-    // Send image with caption
     await conn.sendMessage(
         m.chat, 
         { 
-            image: { url: randomImageUrl },  
+            video: { url: randomVideoUrl },
+            mimetype: 'video/mp4',
+            fileName: 'Jexploit-Info.mp4',
             caption: `*🌹Hi. I am 👑 ${global.botname}, a friendly WhatsApp bot.*${botInfo}`
         },
         { quoted: m }
     ).catch(err => {
-        console.error('Image failed:', err.message);
+        console.error('Video failed:', err.message);
         return conn.sendMessage(m.chat, {
             text: `*🌹Hi. I am 👑 Jexploit, a friendly WhatsApp bot.*${botInfo}`
         }, { quoted: m });
     });
+
     
-    // Send audio as PTT
-    await sendPTT(conn, m.chat, randomAudioUrl, m);
-    
-   
 }
 break
 case "bothosting": {
