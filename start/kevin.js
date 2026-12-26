@@ -6094,31 +6094,203 @@ break
 case 'instagram':
 case 'ig':
 case 'igdl': {
-    const url = args[0];
-    if (!url) return reply(`*Please provide Instagram url!*`);
+   const url = args[0] || text?.trim();
 
-    try {
-        await reply(`Fetching video...`);
-
-        const apiUrl = `https://apis.davidcyril.name.ng/instagram?url=${encodeURIComponent(url)}`;
-        const response = await axios.get(apiUrl);
-
-        if (!response.data?.success || !response.data?.result?.video) {
-            return reply(`Failed to fetch Instagram video.`);
+        if (!url) {
+            return reply(`*Please provide an Instagram URL.*`);
         }
 
-        const videoUrl = response.data.result.video;
+        if (!url.includes('instagram.com') && !url.includes('instagr.am')) {
+            return reply('❌ *Please provide a valid Instagram URL.*');
+        }
 
-        await conn.sendMessage(m.chat, {
-            video: { url: videoUrl },
-            caption: `> ${global.wm}`
-        }, { quoted: m });
+        try {
+            await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
-    } catch (error) {
-        console.error('Instagram error:', error.message);
-        reply(`Error: ${error.message}`);
-    }
-   
+            if (!global.PriceApi || !global.PriceKey) {
+                throw new Error('PriceApi / PriceKey is not set in developer.js');
+            }
+
+            const apiUrl = `${String(global.PriceApi).replace(/\/+$/, '')}/downloader/instadl`;
+            const { data } = await axios.get(apiUrl, {
+                params: { apikey: global.PriceKey, url },
+                timeout: 60000,
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+                }
+            });
+
+            const r = data?.result;
+            const downloadUrl = r?.download_url || r?.downloadUrl || r?.url;
+
+            if (!data?.success || !downloadUrl) {
+                await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+                return reply('❌ Failed to fetch Instagram media. Please check the URL and try again.');
+            }
+
+            // Try sending as video
+            try {
+                await conn.sendMessage(m.chat, {
+                    video: { url: downloadUrl },
+                    mimetype: 'video/mp4',
+                    fileName: `instagram_${Date.now()}.mp4`,
+                    caption: `✅ *Instagram Media Downloaded*\n\n📥 Via ${global.botname || 'Jexploit'}`
+                }, { quoted: m });
+            } catch (videoErr) {
+                // Fallback: send as document if video fails
+                console.log('Sending as document fallback...');
+                await conn.sendMessage(m.chat, {
+                    document: { url: downloadUrl },
+                    mimetype: 'video/mp4',
+                    fileName: `instagram_${Date.now()}.mp4`,
+                    caption: `✅ *Instagram Media Downloaded*\n\n📥 Via ${global.botname || 'Jexploit'}`
+                }, { quoted: m });
+            }
+
+            await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+
+        } catch (error) {
+            console.error('Instagram Download Error:', error.message);
+            await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+            reply(`❌ Error downloading from Instagram: ${error.message}`);
+        }
+} 
+break
+case "xnxx": {
+        // Adult content: private chat only (delete this line to allow groups)
+        if (m.chat.endsWith('@g.us')) return reply('🔞 *This command only works in private chat.*');
+
+        const url = args[0];
+        if (!url) return reply(`*Please provide an XNXX link!*`);
+        if (!/xnxx\./i.test(url)) return reply('*Please provide a valid XNXX URL*.');
+
+        try {
+            await conn.sendMessage(m.chat, { react: { text: '🔞', key: m.key } });
+
+            if (!global.PriceApi || !global.PriceKey) {
+                throw new Error('PriceApi / PriceKey is not set in developer.js');
+            }
+
+            const { data } = await axios.get(`${String(global.PriceApi).replace(/\/+$/, '')}/downloader/xnxxdl`, {
+                params: { apikey: global.PriceKey, url },
+                timeout: 60000
+            });
+
+            const r = data?.result;
+            const quality = r?.files?.high ? '360p' : '240p';
+            const videoLink = r?.files?.high || r?.files?.low;
+            if (!data?.success || !videoLink) {
+                throw new Error('PrinceTech returned no video link');
+            }
+
+            const title = r.title || 'Video';
+
+            // Duration "659" (seconds) -> 10:59
+            const secs = parseInt(r.duration, 10) || 0;
+            const duration = secs ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : 'N/A';
+
+            // "FifiFoxxFantasies Studio\n11min\n -  \n1080p" -> first line is the studio
+            const studio = String(r.info || '').split('\n').map(s => s.trim()).filter(s => s && s !== '-')[0] || 'N/A';
+
+            // This API doesn't give a file size: ask the server, else estimate from the length
+            let sizeMB = 0;
+            try {
+                const head = await axios.head(videoLink, { timeout: 15000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+                sizeMB = (Number(head.headers['content-length']) || 0) / 1048576;
+            } catch (_) {}
+            if (!sizeMB && secs) sizeMB = (secs / 60) * (quality === '360p' ? 5 : 3);
+
+            const card =
+                `🔞 *${title}*\n\n` +
+                `🎬 *Studio:* ${studio}\n` +
+                `⏱ *Duration:* ${duration}\n` +
+                `📺 *Quality:* ${quality}\n` +
+                `📦 *Size:* ${sizeMB ? '~' + sizeMB.toFixed(1) + ' MB' : 'N/A'}\n\n` +
+                `${global.wm}`;
+
+            await conn.sendMessage(m.chat, { text: card }, { quoted: m });
+
+            // Too big to send
+            if (sizeMB > 150) {
+                await conn.sendMessage(m.chat, { react: { text: '⚠️', key: m.key } });
+                return reply('⚠️ *This video is too large to send here. Use the direct link above.*');
+            }
+
+            const fileName = `${title.replace(/[^\w\s]/gi, '').trim().slice(0, 60) || 'video'}.mp4`;
+
+            // Over 40 MB goes as a document, otherwise as a normal video
+            await conn.sendMessage(m.chat, sizeMB > 40
+                ? { document: { url: videoLink }, mimetype: 'video/mp4', fileName }
+                : { video: { url: videoLink }, mimetype: 'video/mp4', fileName },
+            { quoted: m });
+
+            await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+        } catch (error) {
+            console.error('xnxx error:', error.message);
+            await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+            reply('❌ Error fetching the video. Check the link and try again.');
+        }
+}
+break
+case "xvideos": {
+        // Adult content: private chat only (delete this line to allow groups)
+        if (m.chat.endsWith('@g.us')) return reply('🔞 *This command only works in private chat.*');
+
+        const url = args[0];
+        if (!url) return reply(`*Please provide an XVideos link!*`);
+        if (!/xvideos\.com/i.test(url)) return reply('*Please provide a valid XVideos URL*.');
+
+        try {
+            await conn.sendMessage(m.chat, { react: { text: '🔞', key: m.key } });
+
+            if (!global.PriceApi || !global.PriceKey) {
+                throw new Error('PriceApi / PriceKey is not set in developer.js');
+            }
+
+            const { data } = await axios.get(`${String(global.PriceApi).replace(/\/+$/, '')}/downloader/xvideosdl`, {
+                params: { apikey: global.PriceKey, url },
+                timeout: 60000
+            });
+
+            const r = data?.result;
+            if (!data?.success || !r?.download_url) {
+                throw new Error('PrinceTech returned no video link');
+            }
+
+            // "16.54 MB" -> size in MB
+            const sm = String(r.size || '').match(/([\d.]+)\s*(KB|MB|GB)/i);
+            const sizeMB = sm ? parseFloat(sm[1]) * ({ kb: 1 / 1024, mb: 1, gb: 1024 }[sm[2].toLowerCase()]) : 0;
+
+            const title = r.title || 'Video';
+            const card =
+                `🔞 *${title}*\n\n` +
+                `👁 *Views:* ${r.views || 'N/A'}\n` +
+                `👍 *Likes:* ${r.likes || 'N/A'}   👎 *Dislikes:* ${r.dislikes || 'N/A'}\n` +
+                `📦 *Size:* ${r.size || 'N/A'}\n\n` +
+                `${global.wm}`;
+
+            await conn.sendMessage(m.chat, { text: card }, { quoted: m });
+
+            // Too big to send
+            if (sizeMB > 150) {
+                await conn.sendMessage(m.chat, { react: { text: '⚠️', key: m.key } });
+                return reply('⚠️ *This video is too large to send here. Use the direct link above.*');
+            }
+
+            const fileName = `${title.replace(/[^\w\s]/gi, '').trim().slice(0, 60) || 'video'}.mp4`;
+
+            // Over 40 MB goes as a document, otherwise as a normal video
+            await conn.sendMessage(m.chat, sizeMB > 40
+                ? { document: { url: r.download_url }, mimetype: 'video/mp4', fileName }
+                : { video: { url: r.download_url }, mimetype: 'video/mp4', fileName },
+            { quoted: m });
+
+            await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+        } catch (error) {
+            console.error('xvideos error:', error.message);
+            await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+            reply('❌ Error fetching the video. Check the link and try again.');
+        }
 }
 break
 case 'gitclone': {
@@ -6200,60 +6372,55 @@ if (!text) return reply("*Please provide a song name*");
 break       
 case 'fb':
 case 'facebook': {
-    if (!text) return reply('*Please provide a Facebook URL*');
-        
-        await reply('📥 Downloading...');
-        
+   const url = args[0] || text?.trim();
+
+        if (!url) {
+            return reply('*Please provide a Facebook URL*');
+        }
+
+        if (!url.includes('facebook.com') && !url.includes('fb.watch') && !url.includes('fb.me')) {
+            return reply('❌ *Please provide a valid Facebook URL.*');
+        }
+
+        await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
+
         try {
-            // Use siputzx API
-            let res = await fetch(`https://api.siputzx.my.id/api/d/facebook?url=${encodeURIComponent(text)}`);
-            let data = await res.json();
-            
-            // Check if API returned success
-            if (!data.status || !data.data) {
-                return reply('Failed to fetch video. Check the URL and try again.');
+            if (!global.PriceApi || !global.PriceKey) {
+                throw new Error('PriceApi / PriceKey is not set in developer.js');
             }
-            
-            const videoData = data.data;
-            const downloads = videoData.downloads || [];
-            
-            let videoUrl = null;
-            
-            // Try to get HD (720p)
-            const hdVideo = downloads.find(d => d.quality === '720p (HD)' && d.type === 'video');
-            if (hdVideo) {
-                videoUrl = hdVideo.url;
-            } else {
-                // Fallback to SD (360p)
-                const sdVideo = downloads.find(d => d.quality === '360p (SD)' && d.type === 'video');
-                if (sdVideo) {
-                    videoUrl = sdVideo.url;
+
+            const apiUrl = `${String(global.PriceApi).replace(/\/+$/, '')}/downloader/facebook`;
+            const { data } = await axios.get(apiUrl, {
+                params: { apikey: global.PriceKey, url },
+                timeout: 60000,
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
                 }
+            });
+
+            const r = data?.result;
+            const videoUrl = r?.hd_video || r?.sd_video;
+
+            if (!data?.success || !r || !videoUrl) {
+                await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
+                return reply('❌ Failed to fetch Facebook video. Check the URL and try again.');
             }
-            
-            if (!videoUrl) return reply('No video download link found');
-            
+
+            const title = r.title || 'Facebook Video';
+
             await conn.sendMessage(m.chat, {
                 video: { url: videoUrl },
-                caption: `${global.wm || ''}`,
-                contextInfo: { 
-                    externalAdReply: { 
-                        title: "Facebook Video",
-                        body: "Downloaded",
-                        thumbnailUrl: videoData.thumbnail || '',
-                        sourceUrl: text,
-                        mediaType: 1,
-                        renderLargerThumbnail: true
-                    } 
-                }
+                mimetype: 'video/mp4',
+                fileName: `facebook_${Date.now()}.mp4`,
+                caption: `📹 *${title}*\n\n> ${global.wm || global.botname || 'Jexploit'}`
             }, { quoted: m });
-            
-            await conn.sendMessage(m.chat, { react: { text: "✅", key: m.key } });
-            
+
+            await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+
         } catch (error) {
-            console.error('Facebook error:', error);
+            console.error('Facebook error:', error.message);
+            await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
             reply(`❌ Error: ${error.message}`);
-            await conn.sendMessage(m.chat, { react: { text: "❌", key: m.key } });
         }
 }
 break
